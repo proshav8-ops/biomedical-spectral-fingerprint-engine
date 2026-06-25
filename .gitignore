@@ -1,0 +1,17 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.env
+.streamlit/secrets.toml
+models/*.joblib
+data/bacteria/*.npy
+data/bacteria/*.zip
+data/water_quality/*.csv
+*.tmp
+ILSdata.csv
+outputs/
+benchmarks/*.jsonl
+.idea/
+.vscode/
