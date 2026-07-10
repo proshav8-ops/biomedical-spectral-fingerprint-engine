@@ -177,10 +177,19 @@ def load_adenine_concentration(
     Requires network access on first run (Zenodo download via RamanSPy).
     """
     import ramanspy as rp
+    from pathlib import Path
 
-    container, _extra, concentration_labels = rp.datasets.adenine(download=True)
-    spectral_data = np.asarray(container.spectral_data, dtype=np.float64)
-    wavenumbers = np.asarray(container.spectral_axis, dtype=np.float64)
+    project_root = Path(__file__).resolve().parents[1]
+    adenine_csv = project_root / "ILSdata.csv"
+    if adenine_csv.exists():
+        spectra_df, _extra, concentration_labels = rp.datasets.adenine(
+            file=str(adenine_csv), download=False
+        )
+    else:
+        spectra_df, _extra, concentration_labels = rp.datasets.adenine(download=True)
+
+    wavenumbers = np.array([float(col) for col in spectra_df.columns], dtype=np.float64)
+    spectral_data = spectra_df.values.astype(np.float64)
     concentrations = np.asarray(concentration_labels, dtype=np.float64)
 
     bin_edges = np.quantile(
