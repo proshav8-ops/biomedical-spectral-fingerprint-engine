@@ -14,26 +14,36 @@ PORT = 8765
 
 
 class Handler(BaseHTTPRequestHandler):
+    # Browsers and port checks probe with HEAD before GET.
+    protocol_version = "HTTP/1.1"
+
+    def do_HEAD(self) -> None:  # noqa: N802
+        self._route(include_body=False)
+
     def do_GET(self) -> None:  # noqa: N802
-        if self.path in ("/", "/index.html"):
-            body = PAGE.read_bytes()
-            self._send(200, "text/html; charset=utf-8", body)
+        self._route(include_body=True)
+
+    def _route(self, include_body: bool) -> None:
+        path = self.path.split("?", 1)[0]
+        if path in ("/", "/index.html"):
+            self._send(200, "text/html; charset=utf-8", PAGE.read_bytes(), include_body)
             return
-        if self.path == "/api/scenarios":
+        if path == "/api/scenarios":
             payload = json.dumps({"scenarios": list_scenarios()}).encode()
-            self._send(200, "application/json", payload)
+            self._send(200, "application/json", payload, include_body)
             return
-        self._send(404, "text/plain; charset=utf-8", b"not found")
+        self._send(404, "text/plain; charset=utf-8", b"not found", include_body)
 
     def log_message(self, fmt: str, *args) -> None:
         return
 
-    def _send(self, status: int, content_type: str, body: bytes) -> None:
+    def _send(self, status: int, content_type: str, body: bytes, include_body: bool) -> None:
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
-        self.wfile.write(body)
+        if include_body:
+            self.wfile.write(body)
 
 
 def main() -> None:
