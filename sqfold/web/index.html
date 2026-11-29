@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SQ-Fold bench</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f4f1ea;
+      --ink: #1c1915;
+      --muted: #5c564c;
+      --line: #d9d2c5;
+      --paper: #fffdf8;
+      --shut: #8c3a2f;
+      --open: #2c6b4a;
+      --wait: #8a5a12;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font: 16px/1.45 "Iowan Old Style", Palatino, Georgia, serif;
+      background: var(--bg);
+      color: var(--ink);
+    }
+    main { max-width: 1080px; margin: 0 auto; padding: 28px 20px 48px; }
+    h1 { font-size: 28px; font-weight: 600; margin: 0 0 8px; }
+    h2 { font-size: 13px; letter-spacing: 0.04em; text-transform: uppercase; margin: 0 0 10px; color: var(--muted); }
+    p { margin: 0; }
+    .lede { max-width: 68ch; color: var(--muted); }
+    .layout { display: grid; grid-template-columns: 280px 1fr; gap: 28px; margin-top: 28px; }
+    button {
+      display: block;
+      width: 100%;
+      text-align: left;
+      font: inherit;
+      color: inherit;
+      background: transparent;
+      border: 0;
+      border-bottom: 1px solid var(--line);
+      padding: 10px 0;
+      cursor: pointer;
+    }
+    button[aria-pressed="true"] { font-weight: 600; }
+    .panel { background: var(--paper); border: 1px solid var(--line); padding: 18px; }
+    .facts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; }
+    .fact span { display: block; color: var(--muted); font-size: 12px; letter-spacing: 0.04em; text-transform: uppercase; }
+    .fact strong { display: block; font-size: 22px; font-weight: 600; margin-top: 2px; }
+    .shut { color: var(--shut); }
+    .open { color: var(--open); }
+    .wait { color: var(--wait); }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { text-align: left; padding: 7px 8px 7px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+    th { color: var(--muted); font-weight: 600; font-size: 12px; letter-spacing: 0.03em; text-transform: uppercase; }
+    tr.now { background: #efe8da; }
+    .note { margin-top: 14px; color: var(--muted); font-size: 14px; }
+    @media (max-width: 800px) {
+      .layout, .facts { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>SQ-Fold bench</h1>
+    <p class="lede">
+      First iteration of the set that sits on a normal IV bag. Each row is the
+      controller’s decision for that sensor instant. The 10–80 mmHg window is a
+      bench stand-in, not a setting for an animal.
+    </p>
+    <div class="layout">
+      <section>
+        <h2>Cases</h2>
+        <div id="cases"></div>
+      </section>
+      <section class="panel">
+        <div class="facts">
+          <div class="fact"><span>Phase</span><strong id="phase">—</strong></div>
+          <div class="fact"><span>Valve</span><strong id="valve">—</strong></div>
+          <div class="fact"><span>Needle</span><strong id="needle">—</strong></div>
+          <div class="fact"><span>Delivered</span><strong id="volume">—</strong></div>
+        </div>
+        <p id="reason"></p>
+        <table>
+          <thead>
+            <tr>
+              <th>Step</th>
+              <th>Phase</th>
+              <th>Valve</th>
+              <th>mL</th>
+              <th>Why</th>
+            </tr>
+          </thead>
+          <tbody id="trace"></tbody>
+        </table>
+        <p class="note" id="note"></p>
+      </section>
+    </div>
+  </main>
+  <script>
+    const cases = document.querySelector("#cases");
+    const traceBody = document.querySelector("#trace");
+    let catalog = [];
+    let selected = "";
+    let timer = 0;
+
+    function valveClass(step) {
+      if (step.valve_open) return "open";
+      if (step.phase === "paused" || step.phase === "refused" || step.phase === "inserting") return "wait";
+      return "shut";
+    }
+
+    function show(name, index) {
+      const item = catalog.find((row) => row.name === name);
+      if (!item) return;
+      selected = name;
+      const step = item.trace[Math.min(index, item.trace.length - 1)];
+      document.querySelector("#phase").textContent = step.phase;
+      const valve = document.querySelector("#valve");
+      valve.textContent = step.valve_open ? "Open" : "Shut";
+      valve.className = valveClass(step);
+      document.querySelector("#needle").textContent = step.needle_mm + " mm";
+      document.querySelector("#volume").textContent = step.delivered_ml + " mL";
+      document.querySelector("#reason").textContent = step.reason;
+      document.querySelector("#note").textContent = step.note;
+      traceBody.innerHTML = item.trace.map((row, i) => `
+        <tr class="${i === index ? "now" : ""}">
+          <td>${i + 1}</td>
+          <td>${row.phase}</td>
+          <td>${row.valve_open ? "Open" : "Shut"}</td>
+          <td>${row.delivered_ml}</td>
+          <td>${row.reason}</td>
+        </tr>`).join("");
+      for (const button of cases.querySelectorAll("button")) {
+        button.setAttribute("aria-pressed", button.dataset.name === name ? "true" : "false");
+      }
+    }
+
+    function play(name) {
+      window.clearInterval(timer);
+      const item = catalog.find((row) => row.name === name);
+      let index = 0;
+      show(name, 0);
+      timer = window.setInterval(() => {
+        index += 1;
+        if (index >= item.trace.length) {
+          window.clearInterval(timer);
+          return;
+        }
+        show(name, index);
+      }, 700);
+    }
+
+    fetch("/api/scenarios")
+      .then((response) => response.json())
+      .then((data) => {
+        catalog = data.scenarios;
+        cases.innerHTML = catalog.map((item) =>
+          `<button type="button" data-name="${item.name}">${item.title}</button>`
+        ).join("");
+        cases.addEventListener("click", (event) => {
+          const button = event.target.closest("button");
+          if (!button) return;
+          play(button.dataset.name);
+        });
+        play(catalog[0].name);
+      });
+  </script>
+</body>
+</html>
